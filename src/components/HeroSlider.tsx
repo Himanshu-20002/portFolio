@@ -1,21 +1,15 @@
-
 "use client";
 
 import React, { useEffect, useRef, useState, useMemo } from "react";
 import { sliderData } from "../components/constants/index";
 import Image from "next/image";
-import gsap from "gsap";
-import ScrollTrigger from "gsap/ScrollTrigger";
-gsap.registerPlugin(ScrollTrigger);
 
-
-const COPIES = 5; // keep small but enough for infinite feel
+const COPIES = 1;
 const config = {
-  SCROLL_SPEED: 1.75,
-  LERP_FACTOR: 0.05,
-  MAX_VELOCITY: 150,
-  PARALLAX_FACTOR: -0.25,
-  IMAGE_SCALE: 2.25,
+  LERP_FACTOR: 0.045, // Silky inertial glide tail
+  PARALLAX_FACTOR: -0.28, // Deep editorial parallax inside each frame
+  IMAGE_SCALE: 1.9, // Generous headroom so parallax never clips edges
+  SCROLL_SLIDE_BUDGET: 3.6, // Sweeps smoothly across ~3-4 slides as you scroll past, then hands off
 };
 
 export interface SliderItem {
@@ -24,39 +18,32 @@ export interface SliderItem {
   url?: string;
 }
 
-type ImageRefType = HTMLImageElement & {
-  style: CSSStyleDeclaration
-};
-
 export default function HeroSlider() {
   const sliderRef = useRef<HTMLDivElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
-  const slideRefs = useRef<Array<HTMLDivElement | null>>([]);
   const imageRefs = useRef<Array<HTMLImageElement | null>>([]);
   const rafRef = useRef<number | null>(null);
-  const observerRef = useRef<IntersectionObserver | null>(null);
-  const visibleSlides = useRef<Set<number>>(new Set());
+  const isSectionVisible = useRef(false);
 
   const [isClient, setIsClient] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
 
-  // Mutable runtime state (no re-renders per frame)
   const stateRef = useRef({
     currentX: 0,
     targetX: 0,
+    scrollOffset: 0,
+    dragOffset: 0,
+    minX: 0,
     slideWidth: 390,
+    gap: 32,
     isDragging: false,
     startX: 0,
-    lastX: 0,
     lastMouseX: 0,
-    lastScrollTime: Date.now(),
-    velocity: 0,
-    lastCurrentX: 0,
+    startDragOffset: 0,
     dragDistance: 0,
     hasActuallyDragged: false,
   });
 
-  // Build rendered slide list by repeating original data COPIES times
   const renderedSlides = useMemo(() => {
     const arr: (SliderItem & { key: string })[] = [];
     for (let c = 0; c < COPIES; c++) {
@@ -64,258 +51,261 @@ export default function HeroSlider() {
         arr.push({
           title: sliderData[i].title,
           img: sliderData[i].img,
-          // url: sliderData[i].url,
-          key: `${c}-${i}`
+          key: `${c}-${i}`,
         });
       }
     }
     return arr;
   }, []);
 
-
-  // useGSAP(() => {
-  //   const tl = gsap.timeline({
-  //     scrollTrigger: {
-  //       trigger: sliderRef.current,
-  //       start: "top top",
-  //       end: "+=100%", // Pin for 100% of viewport height
-  //       scrub: 1.5,
-  //       pin: false,
-  //       pinSpacing: true, // Maintains the space during pin
-  //       anticipatePin: 1, // Prevents layout shift by pre-positioning
-  //       invalidateOnRefresh: true,
-  //       onUpdate: (self) => {
-  //         const s = stateRef.current;
-  //         const progress = self.progress;
-  //         const totalMove = window.innerWidth * (isMobile ? 1 : 1.5);
-  //         s.targetX = -progress * totalMove;
-  //       },
-  //     },
-  //   });
-
-  //   return () => {
-  //     tl.kill();
-  //   };
-  // }, [isMobile]);
-  // client + mobile detection
   useEffect(() => {
     setIsClient(true);
+    let resizeTimeout: ReturnType<typeof setTimeout> | null = null;
     const onResize = () => setIsMobile(window.innerWidth <= 1000);
+    const debouncedResize = () => {
+      if (resizeTimeout) clearTimeout(resizeTimeout);
+      resizeTimeout = setTimeout(onResize, 150);
+    };
     onResize();
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
+    window.addEventListener("resize", debouncedResize);
+    return () => {
+      window.removeEventListener("resize", debouncedResize);
+      if (resizeTimeout) clearTimeout(resizeTimeout);
+    };
   }, []);
 
-  // slideWidth exactly like original version
-  const slideWidth = isMobile ? 175 : 390;
+  const slideWidth = isMobile ? 210 : 390;
+  const slideGap = isMobile ? 20 : 36;
 
   useEffect(() => {
-    if (!isClient) return;
+    if (!isClient || !sliderRef.current) return;
+    const sliderEl = sliderRef.current;
     const s = stateRef.current;
     s.slideWidth = slideWidth;
+    s.gap = slideGap;
 
-    const totalSliderCount = sliderData.length;
-    const sequenceWidth = totalSliderCount * s.slideWidth;
+    const slideStep = s.slideWidth + s.gap;
+    const sidePadding = isMobile ? 24 : 72;
+    const totalTrackWidth =
+      renderedSlides.length * slideStep - s.gap + sidePadding * 2;
 
-    // same starting offset as original: center within repeated sequences
-    const startOffset = -(sequenceWidth * 2);
-    s.currentX = startOffset;
-    s.targetX = startOffset;
+    const recalcBounds = () => {
+      s.minX = Math.min(0, window.innerWidth - totalTrackWidth);
+    };
+    recalcBounds();
 
-    // ensure track width fits all repeated slides
-    if (trackRef.current) {
-      trackRef.current.style.width = `${renderedSlides.length * s.slideWidth}px`;
-    }
+    const clampX = (x: number) => Math.max(s.minX, Math.min(0, x));
 
-
-
-    // Setup IntersectionObserver to track which slide indices are "active"
-    observerRef.current = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          const idxAttr = entry.target.getAttribute("data-idx");
-          if (!idxAttr) return;
-          const idx = parseInt(idxAttr, 10);
-          if (Number.isNaN(idx)) return;
-          if (entry.isIntersecting) visibleSlides.current.add(idx);
-          else visibleSlides.current.delete(idx);
-        });
-      },
-      {
-        root: sliderRef.current,
-        rootMargin: "600px", // observe slides when they come within 600px of viewport
-        threshold: 0.01,
-      }
-    );
-
-    // Observe current slide DOM nodes
-    slideRefs.current.forEach((el, idx) => {
-      if (el && observerRef.current) {
-        el.setAttribute("data-idx", String(idx));
-        observerRef.current.observe(el);
-      }
-    });
-
-    // Helper: determine if we are stable enough to perform the invisible wrap
-    const isStableForWrap = () => {
-      const now = Date.now();
-      const notDragging = !s.isDragging;
-      const lowVelocity = Math.abs(s.velocity) < 0.6; // tuned threshold
-      const quiet = now - s.lastScrollTime > 160; // no wheel recently
-      return notDragging && lowVelocity && quiet;
+    // Normalized scroll progress across the viewport pass (0 -> 1)
+    const computeScrollOffset = () => {
+      const rect = sliderEl.getBoundingClientRect();
+      const viewportH = window.innerHeight;
+      const totalSpan = viewportH + rect.height;
+      const rawProgress = (viewportH - rect.top) / totalSpan;
+      const clampedProgress = Math.max(0, Math.min(1, rawProgress));
+      const maxScrollTravel = Math.min(
+        Math.abs(s.minX),
+        slideStep * config.SCROLL_SLIDE_BUDGET
+      );
+      return -clampedProgress * maxScrollTravel;
     };
 
-    // Update slider transform, but only wrap when stable (so no visible jump mid-drag)
-    const updateSliderPosition = () => {
-      // Only wrap when stable (no user interaction & low velocity)
-      if (isStableForWrap()) {
-        if (s.currentX > -sequenceWidth * 1) {
-          // s.currentX -= sequenceWidth;
-          // s.targetX -= sequenceWidth;
-        } else if (s.currentX < -sequenceWidth * (COPIES - 1)) {
-          s.currentX += sequenceWidth;
-          s.targetX += sequenceWidth;
-        }
-      }
+    const syncTarget = () => {
+      s.targetX = clampX(s.scrollOffset + s.dragOffset);
+    };
+
+    // Frame first slides immediately on mount
+    s.scrollOffset = computeScrollOffset();
+    syncTarget();
+    s.currentX = s.targetX;
+
+    const applyTransforms = () => {
       if (trackRef.current) {
-        trackRef.current.style.transform = `translate3d(${s.currentX}px,0,0)`;
+        trackRef.current.style.transform = `translate3d(${s.currentX}px, 0, 0)`;
+      }
+
+      const viewportCenter = window.innerWidth / 2;
+      for (let i = 0; i < renderedSlides.length; i++) {
+        const img = imageRefs.current[i];
+        if (!img) continue;
+        const slideCenter =
+          s.currentX + sidePadding + i * slideStep + s.slideWidth / 2;
+        const distance = slideCenter - viewportCenter;
+        if (Math.abs(distance) > window.innerWidth * 1.2) continue;
+        const offset = distance * config.PARALLAX_FACTOR;
+        img.style.transform = `translate3d(${offset}px, 0, 0) scale(${config.IMAGE_SCALE})`;
       }
     };
 
-    // Parallax: only update slides that IntersectionObserver marked visible
-    const updateParallax = () => {
-      const viewportCenter = window.innerWidth / 2;
-      // If no visible slides set yet, fallback to a small sweep to avoid blankness
-      if (visibleSlides.current.size === 0) {
-        // update only a small neighborhood around center for first few frames
-        const centerIndex = Math.floor((-s.currentX) / s.slideWidth);
-        for (let i = Math.max(0, centerIndex - 3); i <= Math.min(renderedSlides.length - 1, centerIndex + 3); i++) {
-          const img = imageRefs.current[i];
-          if (!img) continue;
-          const slideCenter = s.currentX + i * s.slideWidth + s.slideWidth / 2;
-          const distance = slideCenter - viewportCenter;
-          const offset = distance * config.PARALLAX_FACTOR;
-          img.style.transform = `translateX(${offset}px) scale(${config.IMAGE_SCALE})`;
-        }
+    applyTransforms();
+
+    const stopLoop = () => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+
+    const animate = () => {
+      if (!isSectionVisible.current && !s.isDragging) {
+        rafRef.current = null;
         return;
       }
 
-      visibleSlides.current.forEach((i) => {
-        const img = imageRefs.current[i];
-        if (!img) return;
-        const slideCenter = s.currentX + i * s.slideWidth + s.slideWidth / 2;
-        const distance = slideCenter - viewportCenter;
-        const offset = distance * config.PARALLAX_FACTOR;
-        img.style.transform = `translateX(${offset}px) scale(${config.IMAGE_SCALE})`;
-        img.style.willChange = "transform";
-      });
-    };
+      const diff = s.targetX - s.currentX;
+      s.currentX += diff * config.LERP_FACTOR;
+      applyTransforms();
 
-    // update velocity and lastCurrentX
-    const updateVelocity = () => {
-      s.velocity = Math.abs(s.currentX - s.lastCurrentX);
-      s.lastCurrentX = s.currentX;
-    };
+      // Let the silky glide tail finish cleanly before pausing RAF
+      if (!s.isDragging && Math.abs(diff) < 0.05) {
+        s.currentX = s.targetX;
+        applyTransforms();
+        rafRef.current = null;
+        return;
+      }
 
-    // RAF loop
-    const animate = () => {
-      s.currentX += (s.targetX - s.currentX) * config.LERP_FACTOR; // LERP preserved
-      updateVelocity();
-      updateSliderPosition();
-      updateParallax();
       rafRef.current = requestAnimationFrame(animate);
     };
 
-    // --- Event Handlers (keep original behavior) ---
-    const handleWheel = (e: WheelEvent) => {
-      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; // ignore horizontal wheel
-      e.preventDefault();
-      s.lastScrollTime = Date.now();
-      const delta = e.deltaY * config.SCROLL_SPEED;
-      s.targetX -= Math.max(Math.min(delta, config.MAX_VELOCITY), -config.MAX_VELOCITY);
+    const startLoop = () => {
+      if (
+        rafRef.current === null &&
+        (isSectionVisible.current || s.isDragging)
+      ) {
+        rafRef.current = requestAnimationFrame(animate);
+      }
     };
+
+    const sectionObserver = new IntersectionObserver(
+      ([entry]) => {
+        isSectionVisible.current = entry.isIntersecting;
+        if (entry.isIntersecting) {
+          s.scrollOffset = computeScrollOffset();
+          syncTarget();
+          startLoop();
+        } else {
+          stopLoop();
+        }
+      },
+      { rootMargin: "200px 0px", threshold: 0.01 }
+    );
+    sectionObserver.observe(sliderEl);
+
+    const handleWindowScroll = () => {
+      if (!isSectionVisible.current) return;
+      s.scrollOffset = computeScrollOffset();
+      syncTarget();
+      startLoop();
+    };
+
+    const handleWindowResize = () => {
+      recalcBounds();
+      s.scrollOffset = computeScrollOffset();
+      syncTarget();
+      applyTransforms();
+    };
+
+    const handleWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+      s.dragOffset =
+        clampX(s.scrollOffset + s.dragOffset - e.deltaX * 1.5) - s.scrollOffset;
+      syncTarget();
+      startLoop();
+    };
+
+    let dragResetTimeout: ReturnType<typeof setTimeout> | null = null;
 
     const handleTouchStart = (e: TouchEvent) => {
       s.isDragging = true;
       s.startX = e.touches[0].clientX;
-      s.lastX = s.targetX;
+      s.startDragOffset = s.dragOffset;
       s.dragDistance = 0;
       s.hasActuallyDragged = false;
-    };
-
-
-    const handleTouchEnd = () => {
-      s.isDragging = false;
-      setTimeout(() => (s.hasActuallyDragged = false), 100);
+      startLoop();
     };
 
     const handleTouchMove = (e: TouchEvent) => {
       if (!s.isDragging) return;
-      const dx = (e.touches[0].clientX - s.startX) * 3.5;
-      s.targetX = s.lastX + dx;
+      const dx = (e.touches[0].clientX - s.startX) * 2.2;
+      s.dragOffset =
+        clampX(s.scrollOffset + s.startDragOffset + dx) - s.scrollOffset;
       s.dragDistance = Math.abs(dx);
       if (s.dragDistance > 5) s.hasActuallyDragged = true;
+      syncTarget();
+      startLoop();
     };
+
+    const handleTouchEnd = () => {
+      s.isDragging = false;
+      if (dragResetTimeout) clearTimeout(dragResetTimeout);
+      dragResetTimeout = setTimeout(() => (s.hasActuallyDragged = false), 100);
+    };
+
     const handleMouseDown = (e: MouseEvent) => {
       e.preventDefault();
       s.isDragging = true;
       s.startX = e.clientX;
       s.lastMouseX = e.clientX;
-      s.lastX = s.targetX;
       s.dragDistance = 0;
       s.hasActuallyDragged = false;
+      startLoop();
     };
 
     const handleMouseMove = (e: MouseEvent) => {
       if (!s.isDragging) return;
-      const dx = (e.clientX - s.lastMouseX) * 2;
-      s.targetX += dx;
+      const dx = (e.clientX - s.lastMouseX) * 1.8;
       s.lastMouseX = e.clientX;
+      s.dragOffset =
+        clampX(s.scrollOffset + s.dragOffset + dx) - s.scrollOffset;
       s.dragDistance += Math.abs(dx);
-      if (s.dragDistance > 2) s.hasActuallyDragged = true;
+      if (s.dragDistance > 3) s.hasActuallyDragged = true;
+      syncTarget();
+      startLoop();
     };
 
     const handleMouseUp = () => {
+      if (!s.isDragging) return;
       s.isDragging = false;
-      setTimeout(() => (s.hasActuallyDragged = false), 100);
+      if (dragResetTimeout) clearTimeout(dragResetTimeout);
+      dragResetTimeout = setTimeout(() => (s.hasActuallyDragged = false), 100);
     };
 
-    // attach events and start RAF
-    const sliderEl = sliderRef.current!;
-    sliderEl.addEventListener("wheel", handleWheel, { passive: false });
-    sliderEl.addEventListener("touchstart", handleTouchStart);
-    sliderEl.addEventListener("touchmove", handleTouchMove);
-    sliderEl.addEventListener("touchend", handleTouchEnd);
+    const handleDragStart = (ev: DragEvent) => ev.preventDefault();
+
+    window.addEventListener("scroll", handleWindowScroll, { passive: true });
+    window.addEventListener("resize", handleWindowResize, { passive: true });
+    sliderEl.addEventListener("wheel", handleWheel, { passive: true });
+    sliderEl.addEventListener("touchstart", handleTouchStart, { passive: true });
+    sliderEl.addEventListener("touchmove", handleTouchMove, { passive: true });
+    sliderEl.addEventListener("touchend", handleTouchEnd, { passive: true });
     sliderEl.addEventListener("mousedown", handleMouseDown);
     sliderEl.addEventListener("mouseleave", handleMouseUp);
-    sliderEl.addEventListener("dragstart", (ev) => ev.preventDefault());
+    sliderEl.addEventListener("dragstart", handleDragStart);
 
     document.addEventListener("mousemove", handleMouseMove);
     document.addEventListener("mouseup", handleMouseUp);
 
-    rafRef.current = requestAnimationFrame(animate);
-
-    // cleanup
     return () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-      if (observerRef.current) observerRef.current.disconnect();
+      stopLoop();
+      sectionObserver.disconnect();
+      if (dragResetTimeout) clearTimeout(dragResetTimeout);
 
+      window.removeEventListener("scroll", handleWindowScroll);
+      window.removeEventListener("resize", handleWindowResize);
       sliderEl.removeEventListener("wheel", handleWheel);
       sliderEl.removeEventListener("touchstart", handleTouchStart);
       sliderEl.removeEventListener("touchmove", handleTouchMove);
       sliderEl.removeEventListener("touchend", handleTouchEnd);
       sliderEl.removeEventListener("mousedown", handleMouseDown);
       sliderEl.removeEventListener("mouseleave", handleMouseUp);
-      sliderEl.removeEventListener("dragstart", (ev) => ev.preventDefault());
+      sliderEl.removeEventListener("dragstart", handleDragStart);
 
       document.removeEventListener("mousemove", handleMouseMove);
       document.removeEventListener("mouseup", handleMouseUp);
     };
-    // re-run effect if slideWidth or renderedSlides length changes
-  }, [isClient, slideWidth, renderedSlides.length]);
+  }, [isClient, isMobile, slideWidth, slideGap, renderedSlides.length]);
 
-  // preserve click vs drag behaviour
-  const onSlideClick = (i: number, url?: string) => (e: React.MouseEvent) => {
+  const onSlideClick = (url?: string) => (e: React.MouseEvent) => {
     const s = stateRef.current;
     if (s.dragDistance < 10 && !s.hasActuallyDragged) {
       if (url) window.location.href = url;
@@ -324,100 +314,70 @@ export default function HeroSlider() {
     }
   };
 
-  // keep ref arrays sized
-  slideRefs.current = new Array(renderedSlides.length).fill(null);
-  imageRefs.current = new Array(renderedSlides.length).fill(null);
-
   return (
-    <div
+    <section
       ref={sliderRef}
-      className="slider relative overflow-hidden w-screen lg:h-screen h-[40dvh] p-10 bg-black select-none"
+      aria-label="Visual Showcase"
+      className="relative overflow-hidden w-full h-[50dvh] lg:h-screen bg-[#f7f6f3] select-none cursor-grab active:cursor-grabbing flex items-center"
       style={{ touchAction: "pan-y" }}
     >
       <div
         ref={trackRef}
-        className="slide-track absolute left-0 top-0 h-full flex"
-        style={{ willChange: "transform" }}
+        className="flex items-center px-6 lg:px-[72px]"
+        style={{ gap: `${slideGap}px`, willChange: "transform" }}
       >
         {renderedSlides.map((slide, i) => (
           <div
             key={slide.key}
-            ref={(el: HTMLDivElement | null) => {
-              if (slideRefs.current) {
-                slideRefs.current[i] = el
-              }
-            }}
-            className="slide"
-            onClick={onSlideClick(i, slide.url)}
+            className="group relative shrink-0 overflow-hidden bg-zinc-950 shadow-[0_24px_60px_-15px_rgba(15,15,20,0.24)] ring-1 ring-black/10"
+            onClick={onSlideClick(slide.url)}
             style={{
               width: `${slideWidth}px`,
-              flex: "0 0 auto",
-              height: isMobile ? "275px" : "700px",
-              position: "relative",
-              overflow: "hidden",
+              height: isMobile ? "300px" : "680px",
             }}
           >
-            <div className="slide-image" style={{ width: "100%", height: "100%", position: "relative" }}>
+            <div className="relative w-full h-full overflow-hidden">
               <Image
-                ref={(img: ImageRefType | null) => {
-                  if (imageRefs.current) {
-                    imageRefs.current[i] = img
-                  }
-                }
-                }
+                ref={(img) => {
+                  imageRefs.current[i] = img;
+                }}
                 src={slide.img}
                 alt={slide.title}
                 fill
-                sizes="(max-width: 1000px) 175px, 390px"
+                sizes="(max-width: 1000px) 210px, 390px"
+                loading={i < 4 ? "eager" : "lazy"}
+                decoding="async"
                 style={{
                   objectFit: "cover",
-                  transform: `translateX(0px) scale(${config.IMAGE_SCALE})`,
+                  transform: `translate3d(0px, 0, 0) scale(${config.IMAGE_SCALE})`,
                   willChange: "transform",
                 }}
-                priority={i < 3} // Load first few images immediately
                 draggable={false}
               />
             </div>
 
-            <div
-              className="slide-overlay"
-              style={{
-                position: "absolute",
-                left: 0,
-                right: 0,
-                bottom: 24,
-                paddingLeft: 20,
-                paddingRight: 20,
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                pointerEvents: "none",
-              }}
-            >
-              <p className="slide-title" style={{ color: "white", pointerEvents: "auto" }}>
+            <div className="absolute inset-x-0 bottom-0 p-5 flex justify-between items-center bg-gradient-to-t from-black/75 via-black/25 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none">
+              <p className="text-sm font-medium tracking-wide text-white">
                 {slide.title}
               </p>
-              <div
-                className="project-arrow"
-                style={{ pointerEvents: "auto" }}
-                dangerouslySetInnerHTML={{
-                  __html:
-                    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>',
-                }}
-              />
+              <div className="w-4 h-4 text-neutral-200">
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M5 12h14" />
+                  <path d="m12 5 7 7-7 7" />
+                </svg>
+              </div>
             </div>
           </div>
         ))}
       </div>
-
-      <style jsx>{`
-        .slider {
-          --slider-moving: 0;
-        }
-        .slide img {
-          transition: transform 0.12s linear;
-        }
-      `}</style>
-    </div>
+    </section>
   );
 }

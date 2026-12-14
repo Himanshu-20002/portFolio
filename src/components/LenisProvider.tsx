@@ -1,31 +1,73 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { ReactLenis } from "lenis/react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { ReactLenis, type LenisRef } from "lenis/react";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 
-export default function LenisProvider({ children }: { children: React.ReactNode }) {
+if (typeof window !== "undefined") {
+  gsap.registerPlugin(ScrollTrigger);
+}
+
+export default function LenisProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const lenisRef = useRef<LenisRef | null>(null);
   const [isMobile, setIsMobile] = useState(false);
 
   useEffect(() => {
+    let resizeTimeout: ReturnType<typeof setTimeout> | null = null;
+
     const checkMobile = () => {
       setIsMobile(window.innerWidth <= 768);
     };
 
+    const handleResize = () => {
+      if (resizeTimeout) clearTimeout(resizeTimeout);
+      resizeTimeout = setTimeout(checkMobile, 150);
+    };
+
     checkMobile();
-    window.addEventListener("resize", checkMobile);
-    return () => window.removeEventListener("resize", checkMobile);
+    window.addEventListener("resize", handleResize);
+    return () => {
+      window.removeEventListener("resize", handleResize);
+      if (resizeTimeout) clearTimeout(resizeTimeout);
+    };
   }, []);
 
-  const lenisOptions = {
-    duration: isMobile ? 1.5 : 1.2, // Larger duration = slower, smoother scroll
-    smoothWheel: true,
-    wheelMultiplier: isMobile ? 0.5 : 1,
-    touchMultiplier: isMobile ? 1.5 : 2, // Natural touch sensitivity for mobile
-    infinite: false,
-  };
+  // Sync Lenis smooth scroll with GSAP ScrollTrigger
+  useEffect(() => {
+    const lenis = lenisRef.current?.lenis;
+    if (!lenis) return;
+
+    const onScroll = () => ScrollTrigger.update();
+    lenis.on("scroll", onScroll);
+
+    return () => {
+      lenis.off("scroll", onScroll);
+    };
+  }, []);
+
+  const lenisOptions = useMemo(
+    () => ({
+      duration: isMobile ? 1.2 : 1.1,
+      smoothWheel: true,
+      wheelMultiplier: isMobile ? 0.6 : 1,
+      touchMultiplier: isMobile ? 1.5 : 2,
+      infinite: false,
+    }),
+    [isMobile]
+  );
 
   return (
-    <ReactLenis root options={lenisOptions} className="w-screen overflow-x-hidden bg-black">
+    <ReactLenis
+      ref={lenisRef}
+      root
+      options={lenisOptions}
+      className="w-full overflow-x-clip bg-black"
+    >
       {children}
     </ReactLenis>
   );

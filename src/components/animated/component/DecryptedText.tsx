@@ -1,4 +1,6 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+"use client";
+
+import { useState, useEffect, useRef } from "react";
 
 const PHRASES = [
   "That Inspire & Engage",
@@ -10,58 +12,76 @@ const PHRASES = [
   "Code. Create. Innovate.",
 ];
 
-export default function DecryptionText() {
-  const [displayText, setDisplayText] = useState("");
-  const [currentPhraseIndex, setCurrentPhraseIndex] = useState(0);
-  const [isDecrypting, setIsDecrypting] = useState(false);
-  
-  const animationRef = useRef<number | null>(null);
-  const timeoutRef = useRef<NodeJS.Timeout | null>(null);
+const CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*";
 
-  const decryptPhrase = useCallback((targetPhrase: string) => {
-    const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*";
-    const letters = targetPhrase.split("");
-    
-    setIsDecrypting(true);
-    
-    let iteration = 0;
-    const maxIterations = targetPhrase.length * 10;
-    
-    const animate = () => {
-      const result = letters.map((letter, index) => {
-        if (index < iteration / 4) return letter;
-        if (letter === " ") return " ";
-        return chars[Math.floor(Math.random() * chars.length)];
-      }).join("");
-      
-      setDisplayText(result);
-      
-      if (iteration < maxIterations) {
-        iteration++;
-        animationRef.current = requestAnimationFrame(animate);
-      } else {
-        setDisplayText(targetPhrase);
-        setIsDecrypting(false);
-        timeoutRef.current = setTimeout(() => {
-          setCurrentPhraseIndex((prev) => (prev + 1) % PHRASES.length);
-        }, 2000); // 2 second pause
-      }
-    };
-    
-    animationRef.current = requestAnimationFrame(animate);
+export default function DecryptionText() {
+  const [displayText, setDisplayText] = useState(PHRASES[0]);
+  const [currentPhraseIndex, setCurrentPhraseIndex] = useState(0);
+  const [isVisible, setIsVisible] = useState(true);
+  const containerRef = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => setIsVisible(entry.isIntersecting),
+      { threshold: 0.1 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
   }, []);
 
   useEffect(() => {
-    decryptPhrase(PHRASES[currentPhraseIndex]);
+    if (!isVisible) return;
+
+    const targetPhrase = PHRASES[currentPhraseIndex];
+    const prefersReducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+
+    if (prefersReducedMotion) {
+      setDisplayText(targetPhrase);
+      const timer = setTimeout(() => {
+        setCurrentPhraseIndex((prev) => (prev + 1) % PHRASES.length);
+      }, 3000);
+      return () => clearTimeout(timer);
+    }
+
+    const letters = targetPhrase.split("");
+    let revealedCount = 0;
+    let pauseTimer: ReturnType<typeof setTimeout> | null = null;
+
+    // 45ms interval (~22fps) instead of 60fps RAF React re-renders
+    const interval = setInterval(() => {
+      const result = letters
+        .map((letter, index) => {
+          if (index < Math.floor(revealedCount)) return letter;
+          if (letter === " ") return " ";
+          return CHARS[Math.floor(Math.random() * CHARS.length)];
+        })
+        .join("");
+
+      setDisplayText(result);
+      revealedCount += 0.5;
+
+      if (revealedCount >= letters.length + 1) {
+        clearInterval(interval);
+        setDisplayText(targetPhrase);
+        pauseTimer = setTimeout(() => {
+          setCurrentPhraseIndex((prev) => (prev + 1) % PHRASES.length);
+        }, 2200);
+      }
+    }, 45);
 
     return () => {
-      if (animationRef.current) cancelAnimationFrame(animationRef.current);
-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+      clearInterval(interval);
+      if (pauseTimer) clearTimeout(pauseTimer);
     };
-  }, [currentPhraseIndex, decryptPhrase]);
+  }, [currentPhraseIndex, isVisible]);
 
   return (
-    <span className="text-accent-cyan glow-text decryption-text">
+    <span ref={containerRef} className="text-accent-cyan decryption-text">
       {displayText}
       <span className="animate-pulse ml-1">|</span>
     </span>

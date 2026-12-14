@@ -9,9 +9,10 @@ interface Star {
   speed: number;
   opacity: number;
   direction: number;
+  color: string;
 }
 
-export const StarField = ({ className }: { className?: string }) => {
+export const StarField = ({ className = "" }: { className?: string }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -21,79 +22,134 @@ export const StarField = ({ className }: { className?: string }) => {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    let animationFrameId: number;
+    const prefersReducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+
+    let animationFrameId: number | null = null;
+    let resizeTimeout: ReturnType<typeof setTimeout> | null = null;
+    let isVisible = true;
     let stars: Star[] = [];
-    
-    const resizeCanvas = () => {
-      canvas.width = canvas.offsetWidth;
-      canvas.height = canvas.offsetHeight;
-      initStars();
-    };
 
     const initStars = () => {
       stars = [];
-      const starCount = Math.floor((canvas.width * canvas.height) / 4000); // Optimized density
+      const starCount = Math.min(
+        80,
+        Math.max(20, Math.floor((canvas.width * canvas.height) / 6000))
+      );
       for (let i = 0; i < starCount; i++) {
         stars.push({
           x: Math.random() * canvas.width,
           y: Math.random() * canvas.height,
           size: Math.random() * 1.5 + 0.5,
           speed: Math.random() * 0.2 + 0.05,
-          opacity: Math.random(),
+          opacity: Math.random() * 0.7 + 0.1,
           direction: Math.random() > 0.5 ? 1 : -1,
+          color: i % 2 === 0 ? "168, 85, 247" : "236, 72, 153",
         });
       }
     };
 
-    const draw = () => {
+    const drawFrame = () => {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      stars.forEach((star) => {
-        // Update
-        star.opacity += 0.005 * star.direction;
-        if (star.opacity > 0.8 || star.opacity < 0.1) {
-          star.direction *= -1;
+      for (let i = 0; i < stars.length; i++) {
+        const star = stars[i];
+
+        if (!prefersReducedMotion) {
+          star.opacity += 0.005 * star.direction;
+          if (star.opacity > 0.8 || star.opacity < 0.1) {
+            star.direction *= -1;
+          }
+          star.y -= star.speed;
+          if (star.y < 0) star.y = canvas.height;
         }
 
-        // Draw Star with Glow
-        const gradient = ctx.createRadialGradient(
-          star.x, star.y, 0,
-          star.x, star.y, star.size * 3 // Larger glow radius
-        );
-        
-        // Match the site's accent colors
-        const color = star.x % 2 === 0 ? "168, 85, 247" : "236, 72, 153"; // Purple vs Pink
-        
-        gradient.addColorStop(0, `rgba(${color}, ${star.opacity})`);
-        gradient.addColorStop(0.4, `rgba(${color}, ${star.opacity * 0.4})`);
-        gradient.addColorStop(1, "rgba(0, 0, 0, 0)");
-
+        // Soft outer halo (no per-frame createRadialGradient allocation)
         ctx.beginPath();
-        ctx.arc(star.x, star.y, star.size * 3, 0, Math.PI * 2);
-        ctx.fillStyle = gradient;
+        ctx.arc(star.x, star.y, star.size * 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${star.color}, ${star.opacity * 0.25})`;
         ctx.fill();
 
-        // Core of the star (brighter white)
+        // Bright star core
         ctx.beginPath();
         ctx.arc(star.x, star.y, star.size * 0.8, 0, Math.PI * 2);
         ctx.fillStyle = `rgba(255, 255, 255, ${star.opacity})`;
         ctx.fill();
-
-        // Optional slight movement
-        star.y -= star.speed;
-        if (star.y < 0) star.y = canvas.height;
-      });
-
-      animationFrameId = requestAnimationFrame(draw);
+      }
     };
 
-    window.addEventListener("resize", resizeCanvas);
+    const loop = () => {
+      if (!isVisible || document.hidden) {
+        animationFrameId = null;
+        return;
+      }
+      drawFrame();
+      animationFrameId = requestAnimationFrame(loop);
+    };
+
+    const startLoop = () => {
+      if (prefersReducedMotion) {
+        drawFrame();
+        return;
+      }
+      if (animationFrameId === null && isVisible && !document.hidden) {
+        animationFrameId = requestAnimationFrame(loop);
+      }
+    };
+
+    const stopLoop = () => {
+      if (animationFrameId !== null) {
+        cancelAnimationFrame(animationFrameId);
+        animationFrameId = null;
+      }
+    };
+
+    const resizeCanvas = () => {
+      canvas.width = canvas.offsetWidth;
+      canvas.height = canvas.offsetHeight;
+      initStars();
+      if (prefersReducedMotion) drawFrame();
+    };
+
+    const handleResize = () => {
+      if (resizeTimeout) clearTimeout(resizeTimeout);
+      resizeTimeout = setTimeout(resizeCanvas, 150);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        stopLoop();
+      } else {
+        startLoop();
+      }
+    };
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        isVisible = entry.isIntersecting;
+        if (isVisible) {
+          startLoop();
+        } else {
+          stopLoop();
+        }
+      },
+      { threshold: 0.05 }
+    );
+
+    observer.observe(canvas);
+    window.addEventListener("resize", handleResize);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
     resizeCanvas();
-    draw();
+    startLoop();
 
     return () => {
-      window.removeEventListener("resize", resizeCanvas);
-      cancelAnimationFrame(animationFrameId);
+      stopLoop();
+      observer.disconnect();
+      window.removeEventListener("resize", handleResize);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      if (resizeTimeout) clearTimeout(resizeTimeout);
     };
   }, []);
 
@@ -101,7 +157,6 @@ export const StarField = ({ className }: { className?: string }) => {
     <canvas
       ref={canvasRef}
       className={`w-full h-full pointer-events-none ${className}`}
-      style={{ opacity: 1 }}
     />
   );
 };

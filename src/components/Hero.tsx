@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useEffect } from "react";
+import React from "react";
 import dynamic from "next/dynamic";
 import {
   ArrowRight,
@@ -15,24 +15,6 @@ import { StarField } from "./animated/component/StarField";
 const RiveHero = dynamic(() => import("./RiveHero"), { ssr: false });
 
 const Hero = () => {
-  const [loadRive, setLoadRive] = useState(false);
-
-  useEffect(() => {
-    const triggerRiveLoad = () => {
-      setLoadRive(true);
-    };
-    if (typeof window !== "undefined") {
-      if ("requestIdleCallback" in window) {
-        window.requestIdleCallback(triggerRiveLoad, { timeout: 2000 });
-      } else {
-        setTimeout(triggerRiveLoad, 1000);
-      }
-    }
-  }, []);
-
-
-
-
   return (
     <section className="relative min-h-[100dvh] flex items-center justify-center pt-13 pb-10 lg:py-0 overflow-hidden bg-black">
 
@@ -123,13 +105,13 @@ const Hero = () => {
               <div className="absolute inset-0 z-0">
                 <StarField className="w-full h-full" />
               </div>
-              {loadRive && <RiveHero className="relative z-1000 w-full h-full object-contain" />}
+              <RiveHero className="relative z-10 w-full h-full object-contain" />
             </div>
           </div>
         </div>
 
-        <div className="absolute lg:bottom-10 bottom-0 left-2/4 max-lg:scale-150  -translate-x-1/2 translate-y-0   w-full max-w-[1200px] lg:mx-18 px-6 flex justify-center lg:justify-end pointer-events-none">
-          <div className="flex flex-row items-center gap-x-4 sm:gap-x-12 opacity-160 hover:opacity-100 transition-opacity duration-500 pointer-events-auto">
+        <div className="absolute lg:bottom-10 bottom-0 left-2/4 max-lg:scale-150 -translate-x-1/2 translate-y-0 w-full max-w-[1200px] lg:mx-18 px-6 flex justify-center lg:justify-end pointer-events-none">
+          <div className="flex flex-row items-center gap-x-4 sm:gap-x-12 opacity-90 hover:opacity-100 transition-opacity duration-500 pointer-events-auto">
             {[
               { label: 'PROJECTS', val: '25+' },
               { label: 'EXP.', val: '03+' },
