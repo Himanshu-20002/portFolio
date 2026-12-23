@@ -4,14 +4,45 @@ import Image from "next/image";
 import Link from "next/link";
 import React, { useState } from "react";
 import { Menu, X } from "lucide-react";
+import { useLenis } from "lenis/react";
 
 const navItems = ["about", "services", "portfolio", "contact"];
 
 const Navbar = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const lenis = useLenis();
+
+  const handleNavClick = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    id: string
+  ) => {
+    const target = document.getElementById(id);
+    if (!target) return;
+    e.preventDefault();
+    setIsMenuOpen(false);
+    if (lenis) {
+      lenis.scrollTo(target, { duration: 1.4 });
+    } else {
+      target.scrollIntoView({ behavior: "smooth" });
+    }
+  };
+
+  const handleHomeClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (window.location.pathname !== "/") return;
+    e.preventDefault();
+    setIsMenuOpen(false);
+    if (lenis) {
+      lenis.scrollTo(0, { duration: 1.4 });
+    } else {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
 
   return (
-    <div className="fixed z-[100] w-full h-16 transition-all duration-500 top-0 left-0 px-4 sm:px-8">
+    <div
+      className="fixed z-[100] w-full h-16 transition-all duration-500 top-0 left-0 px-4 sm:px-8"
+      style={{ transform: "translate3d(0, 0, 0)", willChange: "transform" }}
+    >
       <header className="relative w-full h-full bg-black/50 backdrop-blur-md border-b border-white/10 rounded-2xl mt-2 overflow-hidden group/nav">
         {/* Full Navbar Gradient Glow */}
         <div className="absolute inset-0 bg-gradient-to-r from-cyan-500/5 via-transparent to-purple-500/5 pointer-events-none" />
@@ -20,6 +51,7 @@ const Navbar = () => {
           <div className="flex items-center gap-3 group">
             <Link
               href="/"
+              onClick={handleHomeClick}
               aria-label="Home"
               className="flex items-center gap-2 text-white font-bold tracking-tighter text-xl uppercase"
             >
@@ -46,6 +78,7 @@ const Navbar = () => {
                 className="text-[10px] uppercase tracking-[0.2em] text-neutral-400 hover:text-white transition-all duration-300 hover:scale-110"
                 key={item}
                 href={`#${item}`}
+                onClick={(e) => handleNavClick(e, item)}
                 aria-label={`Navigate to ${item} section`}
                 role="listitem"
               >
@@ -73,7 +106,7 @@ const Navbar = () => {
               className="text-2xl uppercase tracking-[0.3em] text-white font-black italic hover:text-purple-400 transition-colors"
               key={item}
               href={`#${item}`}
-              onClick={() => setIsMenuOpen(false)}
+              onClick={(e) => handleNavClick(e, item)}
             >
               {item}
             </Link>

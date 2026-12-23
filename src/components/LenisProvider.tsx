@@ -1,12 +1,20 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ReactLenis, type LenisRef } from "lenis/react";
+import { ReactLenis, useLenis, type LenisRef } from "lenis/react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 
 if (typeof window !== "undefined") {
   gsap.registerPlugin(ScrollTrigger);
+}
+
+// Always stays bound to the active Lenis instance, even across re-inits
+function LenisScrollTriggerSync() {
+  useLenis(() => {
+    ScrollTrigger.update();
+  });
+  return null;
 }
 
 export default function LenisProvider({
@@ -37,37 +45,37 @@ export default function LenisProvider({
     };
   }, []);
 
-  // Sync Lenis smooth scroll with GSAP ScrollTrigger
+  // Drive Lenis from GSAP's single unified ticker (eliminates dual-rAF jitter on 120Hz displays)
   useEffect(() => {
-    const lenis = lenisRef.current?.lenis;
-    if (!lenis) return;
+    const update = (time: number) => {
+      lenisRef.current?.lenis?.raf(time * 1000);
+    };
 
-    const onScroll = () => ScrollTrigger.update();
-    lenis.on("scroll", onScroll);
+    gsap.ticker.add(update);
+    gsap.ticker.lagSmoothing(0);
 
     return () => {
-      lenis.off("scroll", onScroll);
+      gsap.ticker.remove(update);
     };
   }, []);
 
+  // Velvety, controlled smooth inertia (smooth, not fast/twitchy) across 60Hz & 120Hz+
   const lenisOptions = useMemo(
     () => ({
-      duration: isMobile ? 1.2 : 1.1,
+      autoRaf: false,
+      lerp: isMobile ? 0.09 : 0.075,
       smoothWheel: true,
-      wheelMultiplier: isMobile ? 0.6 : 1,
-      touchMultiplier: isMobile ? 1.5 : 2,
+      wheelMultiplier: isMobile ? 0.6 : 0.78,
+      touchMultiplier: isMobile ? 1.2 : 1.4,
+      syncTouch: false,
       infinite: false,
     }),
     [isMobile]
   );
 
   return (
-    <ReactLenis
-      ref={lenisRef}
-      root
-      options={lenisOptions}
-      className="w-full overflow-x-clip bg-black"
-    >
+    <ReactLenis ref={lenisRef} root options={lenisOptions}>
+      <LenisScrollTriggerSync />
       {children}
     </ReactLenis>
   );

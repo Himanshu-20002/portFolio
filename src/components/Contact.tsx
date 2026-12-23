@@ -77,6 +77,10 @@ export default function Contact() {
     <section
       id="contact"
       className="flex py-20 md:py-32 items-center justify-center bg-background text-foreground"
+      style={{
+        contentVisibility: "auto",
+        containIntrinsicSize: "auto 720px",
+      }}
     >
       <div className="container px-4 md:px-6">
         <div className="text-center space-y-4 mb-16">

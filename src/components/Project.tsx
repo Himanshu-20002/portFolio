@@ -357,8 +357,6 @@ export default function Projects() {
           invalidateOnRefresh: true,
         },
       });
-
-      ScrollTrigger.refresh();
     },
     { scope: rootRef }
   );

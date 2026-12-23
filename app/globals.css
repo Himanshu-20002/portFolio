@@ -300,9 +300,94 @@ section:not(#services) {
   animation: slow-spin 20s linear infinite;
 }
 
+/* Lightweight GPU-only kinetic text transitions for LoadingScreen */
+@keyframes loader-char-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 120%, 0) skewY(4deg);
+  }
+  45% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) skewY(0deg);
+  }
+}
+
+@keyframes loader-line-out {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -115%, 0);
+  }
+}
+
+@keyframes loader-sub-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 100%, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes loader-sub-out {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -100%, 0);
+  }
+}
+
+.loader-char-in {
+  display: inline-block;
+  opacity: 0;
+  transform-origin: 50% 100%;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+  animation: loader-char-in 300ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.loader-line-out {
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+  animation: loader-line-out 160ms cubic-bezier(0.7, 0, 0.84, 0) forwards;
+}
+
+.loader-sub-in {
+  opacity: 0;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+  animation: loader-sub-in 260ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.loader-sub-out {
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+  animation: loader-sub-out 140ms cubic-bezier(0.7, 0, 0.84, 0) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .marquee-box,
-  .animate-slow-spin {
+  .animate-slow-spin,
+  .loader-char-in,
+  .loader-sub-in {
     animation: none;
+    opacity: 1;
+    transform: none;
+  }
+
+  .loader-line-out,
+  .loader-sub-out {
+    display: none;
   }
 }

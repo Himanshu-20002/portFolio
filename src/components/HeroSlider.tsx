@@ -6,9 +6,9 @@ import Image from "next/image";
 
 const COPIES = 1;
 const config = {
-  LERP_FACTOR: 0.045, // Silky inertial glide tail
-  PARALLAX_FACTOR: -0.28, // Deep editorial parallax inside each frame
-  IMAGE_SCALE: 1.9, // Generous headroom so parallax never clips edges
+  LERP_FACTOR: 0.06, // Silky inertial glide tail
+  PARALLAX_FACTOR: -0.18, // Smooth editorial parallax with lower GPU texture overhead
+  IMAGE_SCALE: 1.35, // Cuts GPU backing texture memory ~50% vs 1.9 while preventing edge clipping
   SCROLL_SLIDE_BUDGET: 3.6, // Sweeps smoothly across ~3-4 slides as you scroll past, then hands off
 };
 
@@ -319,7 +319,7 @@ export default function HeroSlider() {
       ref={sliderRef}
       aria-label="Visual Showcase"
       className="relative overflow-hidden w-full h-[50dvh] lg:h-screen bg-[#f7f6f3] select-none cursor-grab active:cursor-grabbing flex items-center"
-      style={{ touchAction: "pan-y" }}
+      style={{ touchAction: "pan-y", contain: "layout paint" }}
     >
       <div
         ref={trackRef}
@@ -345,12 +345,11 @@ export default function HeroSlider() {
                 alt={slide.title}
                 fill
                 sizes="(max-width: 1000px) 210px, 390px"
-                loading={i < 4 ? "eager" : "lazy"}
+                loading="lazy"
                 decoding="async"
                 style={{
                   objectFit: "cover",
                   transform: `translate3d(0px, 0, 0) scale(${config.IMAGE_SCALE})`,
-                  willChange: "transform",
                 }}
                 draggable={false}
               />

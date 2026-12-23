@@ -7,6 +7,7 @@ import {
   Linkedin,
   Mail,
 } from "lucide-react";
+import { useLenis } from "lenis/react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import DecryptionText from "./animated/component/DecryptedText";
@@ -15,8 +16,23 @@ import { StarField } from "./animated/component/StarField";
 const RiveHero = dynamic(() => import("./RiveHero"), { ssr: false });
 
 const Hero = () => {
+  const lenis = useLenis();
+
+  const scrollToSection = (id: string) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (lenis) {
+      lenis.scrollTo(el, { duration: 1.4 });
+    } else {
+      el.scrollIntoView({ behavior: "smooth" });
+    }
+  };
+
   return (
-    <section className="relative min-h-[100dvh] flex items-center justify-center pt-13 pb-10 lg:py-0 overflow-hidden bg-black">
+    <section
+      className="relative min-h-[100dvh] flex items-center justify-center pt-13 pb-10 lg:py-0 overflow-hidden bg-black"
+      style={{ contain: "layout paint" }}
+    >
 
       <div className="container px-4 md:px-6 lg:px-8 relative z-10">
         <div className="grid lg:grid-cols-2  items-center ">
@@ -45,9 +61,7 @@ const Hero = () => {
               <Button
                 size="lg"
                 className="bg-gradient-to-r from-yellow-500 to-orange-500 hover:from-yellow-600 hover:to-orange-600 text-black font-semibold px-8 py-3"
-                onClick={() => {
-                  document.getElementById('portfolio')?.scrollIntoView({ behavior: 'smooth' });
-                }}
+                onClick={() => scrollToSection("portfolio")}
               >
                 View My Work
                 <ArrowRight className="ml-2 h-5 w-5" />
@@ -56,9 +70,7 @@ const Hero = () => {
                 size="lg"
                 variant="outline"
                 className="border-white/30 text-white hover:bg-white/10 bg-white/5 backdrop-blur-sm px-8 py-2"
-                onClick={() => {
-                  document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' });
-                }}
+                onClick={() => scrollToSection("contact")}
               >
                 Let&apos;s Talk
               </Button>

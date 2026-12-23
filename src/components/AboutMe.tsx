@@ -1,8 +1,10 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { useLenis } from "lenis/react";
 
 export function AboutMe() {
+  const lenis = useLenis();
   return (
     <section
       id="about"
@@ -59,9 +61,13 @@ export function AboutMe() {
           </Button>
           <Button
             onClick={() => {
-              document
-                .getElementById("portfolio")
-                ?.scrollIntoView({ behavior: "smooth" });
+              const target = document.getElementById("portfolio");
+              if (!target) return;
+              if (lenis) {
+                lenis.scrollTo(target, { duration: 1.4 });
+              } else {
+                target.scrollIntoView({ behavior: "smooth" });
+              }
             }}
             className="bg-white hover:bg-zinc-100 border border-zinc-200/90 text-zinc-900 rounded-xl px-8 h-12 transition-all shadow-sm hover:shadow font-medium text-sm cursor-pointer"
           >

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 
 const PHRASES = [
   "That Inspire & Engage",
@@ -15,74 +15,112 @@ const PHRASES = [
 const CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*";
 
 export default function DecryptionText() {
-  const [displayText, setDisplayText] = useState(PHRASES[0]);
-  const [currentPhraseIndex, setCurrentPhraseIndex] = useState(0);
-  const [isVisible, setIsVisible] = useState(true);
   const containerRef = useRef<HTMLSpanElement>(null);
+  const textRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
+    const container = containerRef.current;
+    const textEl = textRef.current;
+    if (!container || !textEl) return;
 
-    const observer = new IntersectionObserver(
-      ([entry]) => setIsVisible(entry.isIntersecting),
-      { threshold: 0.1 }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    if (!isVisible) return;
-
-    const targetPhrase = PHRASES[currentPhraseIndex];
     const prefersReducedMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)"
     ).matches;
 
-    if (prefersReducedMotion) {
-      setDisplayText(targetPhrase);
-      const timer = setTimeout(() => {
-        setCurrentPhraseIndex((prev) => (prev + 1) % PHRASES.length);
-      }, 3000);
-      return () => clearTimeout(timer);
-    }
-
-    const letters = targetPhrase.split("");
-    let revealedCount = 0;
+    let isVisible = true;
+    let phraseIndex = 0;
+    let intervalId: ReturnType<typeof setInterval> | null = null;
     let pauseTimer: ReturnType<typeof setTimeout> | null = null;
 
-    // 45ms interval (~22fps) instead of 60fps RAF React re-renders
-    const interval = setInterval(() => {
-      const result = letters
-        .map((letter, index) => {
-          if (index < Math.floor(revealedCount)) return letter;
-          if (letter === " ") return " ";
-          return CHARS[Math.floor(Math.random() * CHARS.length)];
-        })
-        .join("");
-
-      setDisplayText(result);
-      revealedCount += 0.5;
-
-      if (revealedCount >= letters.length + 1) {
-        clearInterval(interval);
-        setDisplayText(targetPhrase);
-        pauseTimer = setTimeout(() => {
-          setCurrentPhraseIndex((prev) => (prev + 1) % PHRASES.length);
-        }, 2200);
+    const clearTimers = () => {
+      if (intervalId) {
+        clearInterval(intervalId);
+        intervalId = null;
       }
-    }, 45);
+      if (pauseTimer) {
+        clearTimeout(pauseTimer);
+        pauseTimer = null;
+      }
+    };
+
+    const runPhrase = () => {
+      clearTimers();
+      if (!isVisible || document.hidden) return;
+
+      const targetPhrase = PHRASES[phraseIndex];
+
+      if (prefersReducedMotion) {
+        textEl.textContent = targetPhrase;
+        pauseTimer = setTimeout(() => {
+          phraseIndex = (phraseIndex + 1) % PHRASES.length;
+          runPhrase();
+        }, 3000);
+        return;
+      }
+
+      const letters = targetPhrase.split("");
+      let revealedCount = 0;
+
+      // Direct DOM textContent update — zero React re-renders per tick
+      intervalId = setInterval(() => {
+        let out = "";
+        const revealed = Math.floor(revealedCount);
+        for (let i = 0; i < letters.length; i++) {
+          const ch = letters[i];
+          if (i < revealed || ch === " ") {
+            out += ch;
+          } else {
+            out += CHARS[Math.floor(Math.random() * CHARS.length)];
+          }
+        }
+        textEl.textContent = out;
+        revealedCount += 0.5;
+
+        if (revealedCount >= letters.length + 1) {
+          clearTimers();
+          textEl.textContent = targetPhrase;
+          pauseTimer = setTimeout(() => {
+            phraseIndex = (phraseIndex + 1) % PHRASES.length;
+            runPhrase();
+          }, 2200);
+        }
+      }, 45);
+    };
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        isVisible = entry.isIntersecting;
+        if (isVisible && !document.hidden) {
+          runPhrase();
+        } else {
+          clearTimers();
+        }
+      },
+      { threshold: 0.1 }
+    );
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        clearTimers();
+      } else if (isVisible) {
+        runPhrase();
+      }
+    };
+
+    observer.observe(container);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    runPhrase();
 
     return () => {
-      clearInterval(interval);
-      if (pauseTimer) clearTimeout(pauseTimer);
+      clearTimers();
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [currentPhraseIndex, isVisible]);
+  }, []);
 
   return (
     <span ref={containerRef} className="text-accent-cyan decryption-text">
-      {displayText}
+      <span ref={textRef}>{PHRASES[0]}</span>
       <span className="animate-pulse ml-1">|</span>
     </span>
   );

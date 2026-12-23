@@ -1,7 +1,6 @@
 import dynamic from "next/dynamic";
 import Hero from "@/src/components/Hero";
 import React from "react";
-import LenisProvider from "@/src/components/LenisProvider";
 import LoadingScreen from "@/src/components/LoadingScreen";
 
 // Dynamically import below-the-fold sections for code splitting while preserving SSR & anchor navigation
@@ -17,7 +16,7 @@ const Footer = dynamic(() => import("@/src/components/Footer"));
 
 export default function Home() {
   return (
-    <LenisProvider>
+    <main className="w-full overflow-x-clip bg-black">
       <LoadingScreen />
       <Hero />
       <AboutMe />
@@ -27,6 +26,6 @@ export default function Home() {
       <TechStack />
       <Contact />
       <Footer />
-    </LenisProvider>
+    </main>
   );
 }

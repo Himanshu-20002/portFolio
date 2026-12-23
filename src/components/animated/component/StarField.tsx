@@ -12,6 +12,9 @@ interface Star {
   color: string;
 }
 
+const TARGET_FPS = 30;
+const FRAME_INTERVAL_MS = 1000 / TARGET_FPS;
+
 export const StarField = ({ className = "" }: { className?: string }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -19,7 +22,7 @@ export const StarField = ({ className = "" }: { className?: string }) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const ctx = canvas.getContext("2d");
+    const ctx = canvas.getContext("2d", { alpha: true });
     if (!ctx) return;
 
     const prefersReducedMotion = window.matchMedia(
@@ -29,6 +32,7 @@ export const StarField = ({ className = "" }: { className?: string }) => {
     let animationFrameId: number | null = null;
     let resizeTimeout: ReturnType<typeof setTimeout> | null = null;
     let isVisible = true;
+    let lastFrameTime = 0;
     let stars: Star[] = [];
 
     const initStars = () => {
@@ -50,18 +54,19 @@ export const StarField = ({ className = "" }: { className?: string }) => {
       }
     };
 
-    const drawFrame = () => {
+    const drawFrame = (dtScale: number) => {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
       for (let i = 0; i < stars.length; i++) {
         const star = stars[i];
 
         if (!prefersReducedMotion) {
-          star.opacity += 0.005 * star.direction;
+          star.opacity += 0.005 * star.direction * dtScale;
           if (star.opacity > 0.8 || star.opacity < 0.1) {
             star.direction *= -1;
+            star.opacity = Math.max(0.1, Math.min(0.8, star.opacity));
           }
-          star.y -= star.speed;
+          star.y -= star.speed * dtScale;
           if (star.y < 0) star.y = canvas.height;
         }
 
@@ -79,21 +84,35 @@ export const StarField = ({ className = "" }: { className?: string }) => {
       }
     };
 
-    const loop = () => {
+    const loop = (now: number) => {
       if (!isVisible || document.hidden) {
         animationFrameId = null;
         return;
       }
-      drawFrame();
+
+      if (lastFrameTime === 0) {
+        lastFrameTime = now;
+        drawFrame(1);
+      } else {
+        const elapsed = now - lastFrameTime;
+        if (elapsed >= FRAME_INTERVAL_MS) {
+          // Normalize motion relative to 60fps baseline so visual drift speed stays identical
+          const dtScale = Math.min(elapsed / 16.667, 4);
+          lastFrameTime = now - (elapsed % FRAME_INTERVAL_MS);
+          drawFrame(dtScale);
+        }
+      }
+
       animationFrameId = requestAnimationFrame(loop);
     };
 
     const startLoop = () => {
       if (prefersReducedMotion) {
-        drawFrame();
+        drawFrame(0);
         return;
       }
       if (animationFrameId === null && isVisible && !document.hidden) {
+        lastFrameTime = 0;
         animationFrameId = requestAnimationFrame(loop);
       }
     };
@@ -109,7 +128,7 @@ export const StarField = ({ className = "" }: { className?: string }) => {
       canvas.width = canvas.offsetWidth;
       canvas.height = canvas.offsetHeight;
       initStars();
-      if (prefersReducedMotion) drawFrame();
+      if (prefersReducedMotion) drawFrame(0);
     };
 
     const handleResize = () => {
@@ -157,6 +176,10 @@ export const StarField = ({ className = "" }: { className?: string }) => {
     <canvas
       ref={canvasRef}
       className={`w-full h-full pointer-events-none ${className}`}
+      style={{
+        contain: "strict",
+        transform: "translate3d(0, 0, 0)",
+      }}
     />
   );
 };
