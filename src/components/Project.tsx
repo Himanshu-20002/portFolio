@@ -224,7 +224,7 @@ function ProjectCardContent({
           </span>
         </div>
 
-        <h4 className="text-3xl font-serif text-white leading-tight font-bold group-hover:text-purple-400 transition-colors">
+        <h4 className="text-3xl font-sans tracking-tight text-white leading-tight font-black group-hover:text-purple-400 transition-colors">
           {project.title}
         </h4>
 
@@ -283,7 +283,7 @@ function ProjectCardContent({
       {/* Default state content - Hidden on mobile, shows on desktop until hover */}
       <div className="hidden lg:flex absolute inset-x-8 bottom-8 flex-col gap-2 group-hover:opacity-0 transition-opacity duration-500">
         <div className="w-12 h-[2px] bg-purple-500 mb-2" />
-        <h4 className="text-2xl font-serif text-white leading-tight font-bold tracking-wide">
+        <h4 className="text-2xl font-sans text-white leading-tight font-black tracking-tight">
           {project.title}
         </h4>
         <span className="text-[10px] font-mono text-purple-400/70 uppercase tracking-[0.2em]">
@@ -353,8 +353,10 @@ export default function Projects() {
           start: "top top",
           end: () => `+=${getScrollAmount()}`,
           pin: true,
+          pinSpacing: true,
           scrub: 1.5,
           invalidateOnRefresh: true,
+          refreshPriority: 1,
         },
       });
     },
@@ -380,11 +382,14 @@ export default function Projects() {
       {/* Intro Block */}
       <div className="relative w-full min-h-[50vh] lg:min-h-screen flex items-center justify-center px-4 sm:px-6 lg:px-8 py-10 lg:py-20 z-20">
         <div className="max-w-6xl mx-auto text-center pointer-events-none">
-          <h2 className="text-4xl sm:text-5xl md:text-7xl lg:text-8xl leading-[1.1] font-bold tracking-tight uppercase font-serif">
-            FEATURED <span className="text-purple-500 italic">PROJECTS</span>
+          <h2 className="text-4xl sm:text-5xl md:text-7xl lg:text-8xl leading-[0.95] font-sans font-black tracking-tighter text-white uppercase">
+            FEATURED{" "}
+            <span className="text-transparent bg-clip-text bg-gradient-to-r from-white via-white/80 to-purple-500">
+              PROJECTS
+            </span>
             <br />
             CRAFTED WITH{" "}
-            <span className="text-purple-400 italic">PRECISION</span>
+            <span className="fiery-text">PRECISION</span>
             <br />
             AND <span className="text-white">PURPOSE</span>.
           </h2>
@@ -452,7 +457,7 @@ export default function Projects() {
                 <div className="absolute -top-20 -left-10 text-[10rem] font-serif text-white/5 pointer-events-none leading-none">
                   &quot;
                 </div>
-                <h3 className="font-serif text-6xl italic bg-gradient-to-br from-white via-purple-300 to-purple-600 bg-clip-text text-transparent mb-10 leading-tight">
+                <h3 className="font-sans font-black tracking-tighter text-5xl sm:text-6xl bg-gradient-to-br from-white via-purple-300 to-purple-600 bg-clip-text text-transparent mb-10 leading-[1.02]">
                   &quot;Code is where the imagination meets reality.&quot;
                 </h3>
                 <div className="flex items-center gap-6">
@@ -525,7 +530,7 @@ export default function Projects() {
               Selected Works
             </Badge>
             <div className="flex justify-between items-end">
-              <h3 className="text-5xl font-serif text-white italic leading-none">
+              <h3 className="text-5xl font-sans font-black tracking-tighter uppercase text-white leading-none">
                 Portfolio
               </h3>
               <div className="flex gap-2 items-center text-cyan-400">
@@ -543,11 +548,10 @@ export default function Projects() {
               <button
                 key={category}
                 onClick={() => setActiveCategory(category)}
-                className={`px-4 py-2 rounded-full text-[10px] font-mono uppercase tracking-wider transition-all duration-300 ${
-                  activeCategory === category
-                    ? "bg-purple-600 text-white shadow-[0_4px_12px_rgba(168,85,247,0.3)]"
-                    : "bg-white/5 border border-white/10 text-white/60 hover:bg-white/10 hover:text-white"
-                }`}
+                className={`px-4 py-2 rounded-full text-[10px] font-mono uppercase tracking-wider transition-all duration-300 ${activeCategory === category
+                  ? "bg-purple-600 text-white shadow-[0_4px_12px_rgba(168,85,247,0.3)]"
+                  : "bg-white/5 border border-white/10 text-white/60 hover:bg-white/10 hover:text-white"
+                  }`}
               >
                 {category}
               </button>
@@ -587,7 +591,7 @@ export default function Projects() {
                       </span>
                     </div>
 
-                    <h4 className="text-2xl font-serif text-white font-bold leading-tight">
+                    <h4 className="text-2xl font-sans tracking-tight text-white font-black leading-tight">
                       {project.title}
                     </h4>
 

@@ -54,8 +54,31 @@ export default function LenisProvider({
     gsap.ticker.add(update);
     gsap.ticker.lagSmoothing(0);
 
+    // Keep all ScrollTrigger pin positions accurate if document height shifts (fonts/images/resize)
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+    let lastHeight = document.body.scrollHeight;
+
+    const scheduleRefresh = () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => {
+        ScrollTrigger.refresh();
+      }, 120);
+    };
+
+    const resizeObserver = new ResizeObserver(() => {
+      const nextHeight = document.body.scrollHeight;
+      if (Math.abs(nextHeight - lastHeight) > 4) {
+        lastHeight = nextHeight;
+        scheduleRefresh();
+      }
+    });
+
+    resizeObserver.observe(document.body);
+
     return () => {
       gsap.ticker.remove(update);
+      resizeObserver.disconnect();
+      if (refreshTimer) clearTimeout(refreshTimer);
     };
   }, []);
 
